@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -127,6 +128,23 @@ func validHerdrResumeArgs(args []string) bool {
 	return len(args) <= 64 && size <= 8192
 }
 
+// errHerdrSessionMissing means Herdr sees the tool in the pane but holds no
+// session for it: the official report arrived while Herdr still named the pane
+// after the previous foreground program, and Herdr dropped it.
+var errHerdrSessionMissing = errors.New("herdr holds no native session for this pane")
+
+// herdrNativeSessionStart is the payload for the official hook, which reports
+// identity only on SessionStart. A prompt's payload is rebuilt rather than
+// forwarded, so the prompt text never reaches that script.
+func herdrNativeSessionStart(input herdrHookInput, raw []byte) []byte {
+	if input.Event == "SessionStart" {
+		return raw
+	}
+	payload, _ := json.Marshal(map[string]string{"hook_event_name": "SessionStart",
+		"session_id": input.SessionID, "transcript_path": input.Transcript})
+	return payload
+}
+
 // The official hook owns native session identity; agb adds only resume argv.
 // Check identity first and carry it in the report as an atomic fence: Herdr
 // ignores the argv if the pane has since switched to a different session.
@@ -154,6 +172,9 @@ func reportHerdrResume(ctx context.Context, account Account, input herdrHookInpu
 	}
 	pane := response.Result.Pane
 	tool := string(account.Tool)
+	if pane.Agent == tool && pane.Session.Value == "" {
+		return errHerdrSessionMissing
+	}
 	if pane.Agent != tool || pane.Session.Source != "herdr:"+tool || pane.Session.Value != input.SessionID {
 		return fmt.Errorf("native session has not been detected")
 	}
@@ -181,18 +202,32 @@ func runHerdrHook(account Account, in io.Reader) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
+	runNative := func(payload []byte) bool {
+		native := exec.CommandContext(ctx, "bash", herdrNativeHook(account), "session")
+		native.Stdin = bytes.NewReader(payload)
+		return native.Run() == nil
+	}
 	if input.Event == "SessionStart" {
 		// Hooks can run in parallel. Invoke the official hook with the original
 		// payload so its identity report precedes our account-aware command.
-		native := exec.CommandContext(ctx, "bash", herdrNativeHook(account), "session")
-		native.Stdin = bytes.NewReader(raw)
-		if native.Run() != nil {
+		if !runNative(raw) {
 			return
 		}
 	}
+	resent := false
 	for ctx.Err() == nil {
-		if reportHerdrResume(ctx, account, input, argv) == nil {
+		err := reportHerdrResume(ctx, account, input, argv)
+		if err == nil {
 			return
+		}
+		// Repeat a dropped report once Herdr has detected the tool. A pane that
+		// already holds a session keeps it: only the official hook replaces one.
+		if errors.Is(err, errHerdrSessionMissing) && !resent && input.Transcript != "" {
+			resent = true
+			if !runNative(herdrNativeSessionStart(input, raw)) {
+				return
+			}
+			continue
 		}
 		select {
 		case <-ctx.Done():
