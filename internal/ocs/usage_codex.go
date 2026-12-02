@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os/exec"
+	"syscall"
 	"time"
 )
 
@@ -89,6 +90,10 @@ func decodeCodexUsage(raw json.RawMessage) (AccountUsage, error) {
 func probeCodexUsage(ctx context.Context, account Account) (AccountUsage, error) {
 	command := exec.CommandContext(ctx, "codex", "app-server", "--stdio")
 	command.Env = childEnvironment(codexEnvironment(&account))
+	// Herdr names a pane's agent after the terminal's foreground process group.
+	// In that group this probe made the picker pane read as Codex, and Herdr
+	// then dropped the session report of the Claude agb exec'd next.
+	command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	stdin, err := command.StdinPipe()
 	if err != nil {
 		return AccountUsage{}, err

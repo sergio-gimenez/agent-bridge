@@ -6,6 +6,16 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Herdr restores conversations started from the picker.** Reading Codex
+  limits made Herdr label the picker's pane as Codex. A Claude conversation
+  launched from it then lost its session ID, so a Herdr restart left that pane
+  as a plain shell. The limits check no longer joins the pane's foreground
+  process group, and the resume hook reports a dropped session ID again on the
+  next prompt. Conversations already running recover on their next prompt
+  once agb is updated.
+
 ## [2.2.0] - 2026-11-26
 
 ### Added

@@ -56,8 +56,9 @@ their tool's inherited account override instead. Restoring runs the native
 agent directly, so an account renamed in agb doesn't redirect the saved
 conversation. agb refreshes the command after a new session, native fork,
 `/clear`, `/resume`, or compaction; it uses the current native ID rather than
-the source conversation's ID. The prompt hook retries if Herdr hadn't detected
-the agent when its startup hook ran.
+the source conversation's ID. If Herdr hadn't detected the agent when its
+startup hook ran and so dropped the session ID, the next prompt reports it
+again.
 
 For agents launched through agb, restore also keeps agb's safe/YOLO choice.
 Agents started directly with `cc2`, `cc3`, or a Codex wrapper get the account

@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -223,5 +225,32 @@ func TestPickerRendersUsageSuggestion(t *testing.T) {
 	_, _ = p.handle(Key{Name: "g", Ctrl: true})
 	if p.currentTarget() == nil || p.currentTarget().Name != "cx1" {
 		t.Fatalf("Ctrl+G target = %+v", p.currentTarget())
+	}
+}
+
+// Herdr names a pane's agent after its foreground process group, so the probe
+// must not join it: the picker would read as Codex and Herdr would drop the
+// session report of the agent launched next.
+func TestCodexUsageProbeLeavesForegroundGroup(t *testing.T) {
+	dir := t.TempDir()
+	group := filepath.Join(dir, "pgid")
+	stub := "#!/bin/sh\nps -o pgid= -p $$ | tr -d ' ' > \"$AGB_TEST_PGID\"\n" +
+		"printf '%s\\n' '{\"id\":2,\"error\":{\"code\":7,\"message\":\"stub\"}}'\ncat >/dev/null\n"
+	if err := os.WriteFile(filepath.Join(dir, "codex"), []byte(stub), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("AGB_TEST_PGID", group)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if _, err := probeCodexUsage(ctx, Account{Tool: SourceCodex}); err == nil {
+		t.Fatal("stub error was not returned")
+	}
+	raw, err := os.ReadFile(group)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.TrimSpace(string(raw)) == fmt.Sprint(syscall.Getpgrp()) {
+		t.Fatal("codex probe ran in agb's process group")
 	}
 }

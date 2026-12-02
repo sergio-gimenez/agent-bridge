@@ -246,3 +246,73 @@ func TestHerdrHookFailsOpenAndSkipsOutsideHerdr(t *testing.T) {
 	}
 	_, _ = RunHerdrCommand([]string{"--help"}, strings.NewReader(""), io.Discard)
 }
+
+// fakeHerdrDroppedReport serves a pane that runs the tool but holds no session
+// until the official hook has run again, as after Herdr dropped its first
+// report. It returns the report log and the payload the official hook read.
+func fakeHerdrDroppedReport(t *testing.T, account Account, id string) (string, string) {
+	t.Helper()
+	log := fakeHerdrReporter(t, account.Tool, id)
+	dir := filepath.Dir(os.Getenv("HERDR_BIN_PATH"))
+	seen := filepath.Join(dir, "native-payload")
+	empty, _ := json.Marshal(map[string]any{"result": map[string]any{"pane": map[string]any{"agent": account.Tool}}})
+	t.Setenv("AGB_TEST_EMPTY_PANE", string(empty))
+	t.Setenv("AGB_TEST_NATIVE_PAYLOAD", seen)
+	body := `#!/bin/sh
+if [ "$2" = get ]; then
+  if [ -e "$AGB_TEST_NATIVE_PAYLOAD" ]; then printf '%s\n' "$AGB_TEST_PANE"; else printf '%s\n' "$AGB_TEST_EMPTY_PANE"; fi
+else
+  printf '%s\n' "$@" > "$AGB_TEST_REPORT"
+fi
+`
+	if err := os.WriteFile(os.Getenv("HERDR_BIN_PATH"), []byte(body), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	native := herdrNativeHook(account)
+	if err := os.MkdirAll(filepath.Dir(native), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(native, []byte("#!/bin/sh\ncat > \"$AGB_TEST_NATIVE_PAYLOAD\"\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return log, seen
+}
+
+func TestHerdrPromptHookRepeatsDroppedNativeReport(t *testing.T) {
+	account := Account{Tool: SourceClaude, Home: t.TempDir()}
+	log, seen := fakeHerdrDroppedReport(t, account, "s1")
+	transcript := filepath.Join(account.Home, "projects", "project", "s1.jsonl")
+	payload, _ := json.Marshal(map[string]string{"hook_event_name": "UserPromptSubmit", "session_id": "s1",
+		"transcript_path": transcript, "prompt": "private prompt text"})
+	runHerdrHook(account, bytes.NewReader(payload))
+	raw, err := os.ReadFile(log)
+	if err != nil || !strings.Contains(string(raw), "--resume\ns1") {
+		t.Fatalf("did not save the session after a dropped report: %s %v", raw, err)
+	}
+	var native map[string]string
+	data, _ := os.ReadFile(seen)
+	if err := json.Unmarshal(data, &native); err != nil {
+		t.Fatal(err)
+	}
+	if native["hook_event_name"] != "SessionStart" || native["session_id"] != "s1" || native["transcript_path"] != transcript {
+		t.Fatalf("official hook got %q", data)
+	}
+	if strings.Contains(string(data), "private prompt text") {
+		t.Fatal("prompt text reached the official hook")
+	}
+}
+
+func TestHerdrPromptHookKeepsAnotherSession(t *testing.T) {
+	account := Account{Tool: SourceClaude, Home: t.TempDir()}
+	log, seen := fakeHerdrDroppedReport(t, account, "pane-session")
+	// The pane already holds a session, so this is not a dropped report.
+	t.Setenv("AGB_TEST_EMPTY_PANE", os.Getenv("AGB_TEST_PANE"))
+	payload, _ := json.Marshal(map[string]string{"hook_event_name": "UserPromptSubmit", "session_id": "child",
+		"transcript_path": filepath.Join(account.Home, "projects", "project", "child.jsonl")})
+	runHerdrHook(account, bytes.NewReader(payload))
+	for _, path := range []string{log, seen} {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Fatalf("replaced the pane's session: %s exists", filepath.Base(path))
+		}
+	}
+}
