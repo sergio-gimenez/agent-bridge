@@ -6,6 +6,22 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-13
+
+### Added
+
+- **Antigravity limits.** `AG` gets 5h and 7d bars and can be the suggested
+  target. They come from `agy usage --json` and cover the model group of the
+  model set in `agy`'s settings; `agy` keeps a separate group for Claude and
+  GPT models.
+- **Limit resets.** `agb limits`, the account chooser and the picker's limits
+  line show when a Codex or Antigravity account has resets to redeem and when
+  the first one expires, as `1 reset available, expires in 12d`. `agb limits`
+  also names each one, such as Codex's `Full reset (Weekly + 5 hr)`.
+  `agb limits --json` reports them as `resetCredits` and `resets`. agb
+  doesn't redeem them; the tool does. Claude Code accounts never show one,
+  because Anthropic returns that count only to Claude Code.
+
 ### Fixed
 
 - **Herdr restores conversations started from the picker.** Reading Codex
@@ -300,7 +316,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `--print` to list recent sessions without opening the picker.
 - `npm run install:local` to install `ocs` into `~/.local/bin` without root.
 
-[Unreleased]: https://github.com/sergio-gimenez/agent-bridge/compare/v2.2.0...HEAD
+[Unreleased]: https://github.com/sergio-gimenez/agent-bridge/compare/v2.3.0...HEAD
+[2.3.0]: https://github.com/sergio-gimenez/agent-bridge/releases/tag/v2.3.0
 [2.2.0]: https://github.com/sergio-gimenez/agent-bridge/releases/tag/v2.2.0
 [2.1.0]: https://github.com/sergio-gimenez/agent-bridge/releases/tag/v2.1.0
 [2.0.0]: https://github.com/sergio-gimenez/agent-bridge/releases/tag/v2.0.0
