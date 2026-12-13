@@ -111,7 +111,8 @@ transcript, which also means they work before you've saved a single session.
 The header suggests the account with the most capacity left, judged by the
 tightest of its 5h and 7d windows. It's advice: `Enter` still resumes in the
 session's own account unless you pin something else, and `Ctrl+G` is how you
-take the suggestion. Claude Code and Codex report their limits; OpenCode and
-Antigravity show as `unknown` because neither exposes a subscription limit `agb`
-can read. The details of how limits are fetched and cached are in
+take the suggestion. Claude Code, Codex and Antigravity report their limits;
+OpenCode shows as `unknown` because it has no single subscription to measure.
+When a Codex or Antigravity account has limit resets left, its row says how
+many. The details of how limits are fetched and cached are in
 [configuration and internals](../reference.md#subscription-suggestions).

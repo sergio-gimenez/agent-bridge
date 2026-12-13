@@ -34,9 +34,17 @@ type codexRateLimits struct {
 }
 
 type codexUsageResponse struct {
-	OrdinaryUsageAllowed *bool                      `json:"ordinaryUsageAllowed"`
-	RateLimits           codexRateLimits            `json:"rateLimits"`
-	RateLimitsByLimitID  map[string]codexRateLimits `json:"rateLimitsByLimitId"`
+	OrdinaryUsageAllowed  *bool                      `json:"ordinaryUsageAllowed"`
+	RateLimits            codexRateLimits            `json:"rateLimits"`
+	RateLimitsByLimitID   map[string]codexRateLimits `json:"rateLimitsByLimitId"`
+	RateLimitResetCredits *struct {
+		AvailableCount *int64 `json:"availableCount"`
+		Credits        []struct {
+			Status    string  `json:"status"`
+			Title     *string `json:"title"`
+			ExpiresAt *int64  `json:"expiresAt"`
+		} `json:"credits"`
+	} `json:"rateLimitResetCredits"`
 }
 
 func codexWindow(name string, value *codexLimitWindow) *UsageWindow {
@@ -70,6 +78,23 @@ func decodeCodexUsage(raw json.RawMessage) (AccountUsage, error) {
 	usage := AccountUsage{Status: UsageAvailable, ObservedAt: time.Now().UTC().Format(time.RFC3339)}
 	if limits.PlanType != nil {
 		usage.Plan = *limits.PlanType
+	}
+	if credits := payload.RateLimitResetCredits; credits != nil && credits.AvailableCount != nil {
+		count := *credits.AvailableCount
+		usage.ResetCredits = &count
+		for _, credit := range credits.Credits {
+			if credit.Status != "" && credit.Status != "available" {
+				continue
+			}
+			var reset UsageReset
+			if credit.Title != nil {
+				reset.Title = *credit.Title
+			}
+			if credit.ExpiresAt != nil {
+				reset.ExpiresAt = time.Unix(*credit.ExpiresAt, 0).UTC().Format(time.RFC3339)
+			}
+			usage.Resets = append(usage.Resets, reset)
+		}
 	}
 	if window := codexWindow("primary", limits.Primary); window != nil {
 		usage.Windows = append(usage.Windows, *window)
@@ -121,8 +146,10 @@ func probeCodexUsage(ctx context.Context, account Account) (AccountUsage, error)
 			"capabilities": map[string]any{},
 		}},
 		map[string]any{"method": "initialized"},
+		// With details, each reset comes with its title ("Full reset (Weekly
+		// + 5 hr)") and expiry, not only the count.
 		map[string]any{"id": 2, "method": "account/rateLimits/read", "params": map[string]any{
-			"excludeResetCreditDetails": true,
+			"excludeResetCreditDetails": false,
 		}},
 	}
 	for _, request := range requests {

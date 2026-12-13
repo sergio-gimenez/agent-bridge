@@ -674,6 +674,9 @@ func (p *picker) limitCells(usage *AccountUsage, windows, nameWidth, bar, room i
 	}
 	if len(usage.Windows) == 0 {
 		if usage.Status == UsageBlocked {
+			if resets := usage.resetsAvailable(p.now()); resets != "" && visibleWidth("blocked · "+resets) <= room {
+				return red("blocked") + dim(" · ") + green(resets)
+			}
 			return red("blocked")
 		}
 		detail := usage.Detail
@@ -711,6 +714,9 @@ func (p *picker) limitCells(usage *AccountUsage, windows, nameWidth, bar, room i
 	}
 	if usage.Recommended {
 		tail = append(tail, accent("★ suggested"))
+	}
+	if resets := usage.resetsAvailable(now); resets != "" {
+		tail = append(tail, green(resets))
 	}
 	if binding != nil {
 		switch until := untilTime(binding.ResetsAt, now); until {
