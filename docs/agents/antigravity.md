@@ -167,9 +167,10 @@ and 5-hour limit: Gemini models in one, Claude and GPT in another. `agb` runs
 which is the model a conversation opened from `agb` starts on. The other
 group's headroom isn't shown, so check `agy usage` before switching models.
 
-**No push, pull or Herdr restore.** A conversation is spread over several
-files plus a shared index, and moving one to another machine safely is its own
-project.
+**No push or pull.** A conversation is spread over several files plus a
+shared index, and moving one to another machine safely is its own project.
+Herdr restore does work: `agb herdr install` sets up Herdr's own `agy`
+integration. See [Switching agents in Herdr](../herdr.md#restore-conversations-after-a-restart).
 
 **`agb sync` refuses `ag` as a target.** `agy` reads MCP servers from its own
 file, `~/.gemini/config/mcp_config.json`, and skills from `skills/` folders

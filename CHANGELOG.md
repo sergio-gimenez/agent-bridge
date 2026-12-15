@@ -31,6 +31,12 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   process group, and the resume hook reports a dropped session ID again on the
   next prompt. Conversations already running recover on their next prompt
   once agb is updated.
+- **Herdr restores Antigravity conversations.** `agb herdr install` only set
+  up Claude and Codex, so Herdr never learned an `agy` pane's conversation ID
+  and a restart left it as a plain shell. It now also installs Herdr's own
+  `antigravity-cli` integration when `agy` has run on the machine; `--target
+  ag` installs only that. Run `agb herdr install` again, then restart any open
+  `agy`. Restored `agy` conversations start without YOLO.
 
 ## [2.2.0] - 2026-11-26
 

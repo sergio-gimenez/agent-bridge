@@ -57,7 +57,7 @@ agb sync --check reports drift without writing (exit 1 means changes exist). --d
 
 Restoring conversations in Herdr
 
-Run agb herdr install --dry-run, then agb herdr install to install native session hooks and account-aware resume commands for every configured Claude and Codex account. --target NAME limits installation to one account. This needs Herdr 0.9.3 or later. Start agents again to load the hooks; resume existing conversations in their original accounts through agb. Keep the Herdr server running during setup. Codex may ask you to review and trust the hooks. agb herdr uninstall removes only agb's hooks. See docs/herdr.md for verification and recovery.
+Run agb herdr install --dry-run, then agb herdr install to install native session hooks and account-aware resume commands for every configured Claude and Codex account, and Herdr's own integration for Antigravity. --target NAME limits installation to one account. This needs Herdr 0.9.3 or later. Start agents again to load the hooks; resume existing conversations in their original accounts through agb. Keep the Herdr server running during setup. Codex may ask you to review and trust the hooks. agb herdr uninstall removes only agb's hooks. See docs/herdr.md for verification and recovery.
 
 Layout and troubleshooting
 

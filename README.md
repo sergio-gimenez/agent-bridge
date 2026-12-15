@@ -296,7 +296,8 @@ For a remote session, connect with
 plugin's shortcut.
 
 Run `agb herdr install` once on each machine that runs your agents to restore
-Claude and Codex conversations in their original accounts after a Herdr restart.
+Claude and Codex conversations in their original accounts after a Herdr restart,
+and Antigravity conversations through Herdr's own integration.
 See [Switching agents in Herdr](docs/herdr.md) for the full workflow, including
 [account-aware restore](docs/herdr.md#restore-conversations-after-a-restart),
 YOLO mode and troubleshooting.

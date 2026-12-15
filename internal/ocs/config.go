@@ -225,11 +225,17 @@ func LoadConfig() Config {
 	if parseErr != nil {
 		config, _ = ParseConfig([]byte("{}"))
 	}
+	config.detectAntigravity()
+	return config
+}
+
+// detectAntigravity turns agy on when the config leaves it unset and agy has
+// run on this machine.
+func (config *Config) detectAntigravity() {
 	if !config.antigravitySet && antigravityInstalled() {
 		account := AntigravityAccount
 		config.Antigravity = &account
 	}
-	return config
 }
 
 // parseAntigravityConfig reads the "antigravity" key: false turns it off, true or an

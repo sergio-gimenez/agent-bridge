@@ -157,7 +157,7 @@ Herdr.
 
 **Herdr.** `agb herdr install` adds a session hook to each Claude and Codex
 account so Herdr can restore conversations in the right account after a
-restart. See [Switching agents in Herdr](../herdr.md).
+restart. For Antigravity it installs Herdr's own `agy` integration. See [Switching agents in Herdr](../herdr.md).
 
 ## Environment variables
 
