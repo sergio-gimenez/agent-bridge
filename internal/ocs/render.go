@@ -344,7 +344,11 @@ func (p *picker) quotaLine(target *Account) string {
 		return ""
 	}
 	label := "limits " + strings.ToUpper(usage.Target)
+	resets := usage.resetsAvailable(p.now())
 	if usage.Status == UsageBlocked {
+		if resets != "" {
+			return red(label+" · blocked") + dim(" · ") + green(resets)
+		}
 		return red(label + " · blocked")
 	}
 	if usage.Status != UsageAvailable || len(usage.Windows) == 0 {
@@ -356,6 +360,9 @@ func (p *picker) quotaLine(target *Account) string {
 	}
 	if usage.Recommended {
 		parts = append(parts, "suggested")
+	}
+	if resets != "" {
+		parts = append(parts, resets)
 	}
 	return dim(strings.Join(parts, " · "))
 }

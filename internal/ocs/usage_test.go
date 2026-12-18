@@ -171,6 +171,9 @@ func TestDecodeCodexUsage(t *testing.T) {
 	if usage.Windows[0].Name != "5h" || usage.Windows[1].Name != "7d" || usage.Windows[0].ResetsAt == "" {
 		t.Fatalf("windows = %+v", usage.Windows)
 	}
+	if usage.ResetCredits != nil {
+		t.Fatalf("reset credits = %d, want nil when not reported", *usage.ResetCredits)
+	}
 
 	raw, _ = json.Marshal(map[string]any{
 		"ordinaryUsageAllowed": false,
@@ -179,6 +182,92 @@ func TestDecodeCodexUsage(t *testing.T) {
 	usage, err = decodeCodexUsage(raw)
 	if err != nil || usage.Status != UsageBlocked {
 		t.Fatalf("blocked usage = %+v, err = %v", usage, err)
+	}
+}
+
+func TestDecodeCodexUsageReadsResetDetails(t *testing.T) {
+	// The detail Codex returns with excludeResetCreditDetails false, as
+	// observed on 2026-12-13.
+	raw := []byte(`{
+		"ordinaryUsageAllowed": true,
+		"rateLimits": {"planType": "plus", "primary": {"usedPercent": 7, "windowDurationMins": 300}},
+		"rateLimitResetCredits": {"availableCount": 1, "credits": [
+			{"id": "RateLimitResetCredit_x", "resetType": "codexRateLimits", "status": "available",
+			 "grantedAt": 1795671074, "expiresAt": 1798263074,
+			 "title": "Full reset (Weekly + 5 hr)",
+			 "description": "Thanks for using Codex! You've been granted one free rate limit reset."},
+			{"id": "RateLimitResetCredit_y", "resetType": "codexRateLimits", "status": "redeemed",
+			 "grantedAt": 1795671074, "title": "Used already"}
+		]}
+	}`)
+	usage, err := decodeCodexUsage(raw)
+	if err != nil || len(usage.Resets) != 1 {
+		t.Fatalf("usage = %+v, err = %v", usage, err)
+	}
+	if reset := usage.Resets[0]; reset.Title != "Full reset (Weekly + 5 hr)" || reset.ExpiresAt != "2026-12-26T05:31:14Z" {
+		t.Fatalf("reset = %+v", reset)
+	}
+	// Printed with an expiry still ahead, whatever today is.
+	usage.RemainingPercent = percent(93)
+	usage.Resets[0].ExpiresAt = time.Now().Add(72 * time.Hour).UTC().Format(time.RFC3339)
+	var out bytes.Buffer
+	PrintUsage(&out, UsageReport{Accounts: []AccountUsage{usage}})
+	if got := out.String(); !strings.Contains(got, "1 reset available, expires in ") ||
+		!strings.Contains(got, ": Full reset (Weekly + 5 hr)") {
+		t.Fatalf("output = %q", got)
+	}
+}
+
+func TestDecodeCodexUsageReadsResetCredits(t *testing.T) {
+	raw := []byte(`{
+		"ordinaryUsageAllowed": false,
+		"rateLimits": {"planType": "plus", "rateLimitReachedType": "rate_limit_reached",
+			"primary": {"usedPercent": 100, "windowDurationMins": 300}},
+		"rateLimitResetCredits": {"availableCount": 2, "credits": null}
+	}`)
+	usage, err := decodeCodexUsage(raw)
+	if err != nil || usage.Status != UsageBlocked || usage.ResetCredits == nil || *usage.ResetCredits != 2 {
+		t.Fatalf("usage = %+v, err = %v", usage, err)
+	}
+	var out bytes.Buffer
+	PrintUsage(&out, UsageReport{Accounts: []AccountUsage{usage}})
+	if got := out.String(); !strings.Contains(got, "blocked") || !strings.Contains(got, "2 resets available") {
+		t.Fatalf("output = %q", got)
+	}
+	encoded, _ := json.Marshal(usage)
+	if !strings.Contains(string(encoded), `"resetCredits":2`) {
+		t.Fatalf("json = %s", encoded)
+	}
+}
+
+func TestResetsAvailableHidesZero(t *testing.T) {
+	now := time.Now()
+	for count, want := range map[int64]string{0: "", 1: "1 reset available", 3: "3 resets available"} {
+		count := count
+		if got := (AccountUsage{ResetCredits: &count}).resetsAvailable(now); got != want {
+			t.Errorf("resetsAvailable(%d) = %q, want %q", count, got, want)
+		}
+	}
+	if got := (AccountUsage{}).resetsAvailable(now); got != "" {
+		t.Errorf("resetsAvailable(nil) = %q", got)
+	}
+}
+
+func TestResetsAvailableNamesTheSoonestExpiry(t *testing.T) {
+	now := time.Date(2026, 12, 13, 22, 0, 0, 0, time.UTC)
+	two := int64(2)
+	usage := AccountUsage{ResetCredits: &two, Resets: []UsageReset{
+		{Title: "expired", ExpiresAt: "2026-12-01T00:00:00Z"},
+		{Title: "later", ExpiresAt: "2026-12-30T00:00:00Z"},
+		{Title: "sooner", ExpiresAt: "2026-12-26T05:31:14Z"},
+	}}
+	if got := usage.resetsAvailable(now); got != "2 resets available, one expires in 12d" {
+		t.Fatalf("resetsAvailable = %q", got)
+	}
+	one := int64(1)
+	usage = AccountUsage{ResetCredits: &one, Resets: []UsageReset{{Title: "never expires"}}}
+	if got := usage.resetsAvailable(now); got != "1 reset available" {
+		t.Fatalf("resetsAvailable without expiry = %q", got)
 	}
 }
 
@@ -211,12 +300,13 @@ func TestProbeClaudeUsage(t *testing.T) {
 
 func TestPickerRendersUsageSuggestion(t *testing.T) {
 	p := newTestPicker([]Session{claudeTestSession()}, nil)
+	resets := int64(1)
 	p.usage = UsageReport{Recommended: "cx1", Accounts: []AccountUsage{{Target: "cx1", Source: SourceCodex,
-		Status: UsageAvailable, RemainingPercent: percent(72), Recommended: true,
+		Status: UsageAvailable, RemainingPercent: percent(72), Recommended: true, ResetCredits: &resets,
 		Windows: []UsageWindow{{Name: "5h", UsedPercent: 28}}}}}
 	p.pinned = 3
 	frame := ansiPattern.ReplaceAllString(p.frame(150, 30), "")
-	for _, want := range []string{"suggest CX1 72% free", "limits CX1 · 5h 28% used · suggested"} {
+	for _, want := range []string{"suggest CX1 72% free", "limits CX1 · 5h 28% used · suggested · 1 reset available"} {
 		if !strings.Contains(frame, want) {
 			t.Fatalf("frame lacks %q:\n%s", want, frame)
 		}

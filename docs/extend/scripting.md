@@ -77,8 +77,24 @@ agb limits --json --refresh  # ask the providers again
       "observedAt": "2026-11-26T12:05:28Z"
     },
     {
-      "target": "ag",
-      "source": "antigravity",
+      "target": "cx1",
+      "source": "codex",
+      "status": "available",
+      "plan": "plus",
+      "windows": [
+        { "name": "5h", "usedPercent": 0, "resetsAt": "2026-11-26T16:58:58Z" },
+        { "name": "7d", "usedPercent": 15, "resetsAt": "2026-11-30T09:57:21Z" }
+      ],
+      "remainingPercent": 85,
+      "observedAt": "2026-11-26T12:05:28Z",
+      "resetCredits": 1,
+      "resets": [
+        { "title": "Full reset (Weekly + 5 hr)", "expiresAt": "2026-12-26T05:31:14Z" }
+      ]
+    },
+    {
+      "target": "oc",
+      "source": "opencode",
       "status": "unknown",
       "detail": "provider does not expose subscription limits"
     }
@@ -92,6 +108,11 @@ comes from the 5h window even though the week still has a third left.
 Accounts appear in the same order as `Ctrl+T` lists them, and the report never
 contains tokens, endpoints or raw provider responses. Check `version` before
 parsing; it changes only when the shape does.
+
+`resetCredits` is how many limit resets a Codex or Antigravity account can
+redeem. It is absent when the tool reports none, and `0` when Codex says the
+account has used them all. `resets` names them, with when each expires, when
+the tool says; Codex may list fewer than `resetCredits`.
 
 A one-liner for a status bar:
 
@@ -136,7 +157,7 @@ Herdr.
 
 **Herdr.** `agb herdr install` adds a session hook to each Claude and Codex
 account so Herdr can restore conversations in the right account after a
-restart. See [Switching agents in Herdr](../herdr.md).
+restart. For Antigravity it installs Herdr's own `agy` integration. See [Switching agents in Herdr](../herdr.md).
 
 ## Environment variables
 

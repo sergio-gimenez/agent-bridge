@@ -145,3 +145,56 @@ func TestHerdrInstallerFailureKeepsRecoveryCopy(t *testing.T) {
 		t.Fatal("did not back up Codex config")
 	}
 }
+
+func TestHerdrInstallerInstallsAntigravityWithoutResumeHook(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("ANTIGRAVITY_CLI_CONFIG_DIR", dir)
+	account := Account{Tool: SourceAntigravity, Name: "ag", Home: t.TempDir()}
+	if got := herdrSettingsPath(account); got != filepath.Join(dir, "hooks.json") {
+		t.Fatalf("settings path = %s", got)
+	}
+	// agy's hooks.json has its own shape; agb must neither parse nor edit it.
+	original := []byte(`{"herdr":{"PreInvocation":[]},"hooks":false}`)
+	if err := os.WriteFile(herdrSettingsPath(account), original, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	binary := filepath.Join(t.TempDir(), "herdr")
+	stub := "#!/bin/sh\n[ \"$1 $2 $3\" = 'integration install antigravity-cli' ] || exit 1\n"
+	if err := os.WriteFile(binary, []byte(stub), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HERDR_BIN_PATH", binary)
+	if err := configureHerdrAccounts([]Account{account}, "/bin/agb", true, false, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if raw, _ := os.ReadFile(herdrSettingsPath(account)); !bytes.Equal(raw, original) {
+		t.Fatalf("install edited agy hooks: %s", raw)
+	}
+	backups, _ := filepath.Glob(filepath.Join(dir, ".agb-herdr-backup-*", "hooks.json"))
+	if len(backups) != 1 {
+		t.Fatal("did not back up agy hooks")
+	}
+	t.Setenv("HERDR_BIN_PATH", "/does/not/exist")
+	var out bytes.Buffer
+	if err := configureHerdrAccounts([]Account{account}, "/bin/agb", false, false, &out); err != nil {
+		t.Fatal(err)
+	}
+	if raw, _ := os.ReadFile(herdrSettingsPath(account)); !bytes.Equal(raw, original) || !strings.Contains(out.String(), "keep official integration") {
+		t.Fatalf("uninstall changed agy hooks: %s %s", raw, out.String())
+	}
+}
+
+func TestHerdrCommandTargetsAntigravity(t *testing.T) {
+	t.Setenv("ANTIGRAVITY_CLI_CONFIG_DIR", t.TempDir())
+	config := filepath.Join(t.TempDir(), "config.json")
+	if err := os.WriteFile(config, []byte(`{"antigravity":true}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if code, err := RunHerdrCommand([]string{"install", "--dry-run", "--target", "ag", "--config", config}, nil, &out); code != 0 || err != nil {
+		t.Fatalf("code %d: %v", code, err)
+	}
+	if !strings.Contains(out.String(), "install official antigravity-cli integration") || strings.Contains(out.String(), "resume hooks") {
+		t.Fatalf("unexpected plan: %s", out.String())
+	}
+}

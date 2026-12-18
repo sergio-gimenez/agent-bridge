@@ -23,6 +23,14 @@ func herdrBinary() string {
 }
 
 func herdrAccountHome(account Account) string {
+	// Herdr installs agy's hook in agy's config directory, beside its data
+	// directory (account.Home), and agy has only one.
+	if account.Tool == SourceAntigravity {
+		if dir := os.Getenv("ANTIGRAVITY_CLI_CONFIG_DIR"); dir != "" {
+			return dir
+		}
+		return filepath.Join(homeDir(), ".gemini", "config")
+	}
 	if account.Home != "" {
 		return account.Home
 	}
@@ -31,7 +39,7 @@ func herdrAccountHome(account Account) string {
 
 func herdrNativeHook(account Account) string {
 	root := herdrAccountHome(account)
-	if account.Tool == SourceClaude {
+	if account.Tool == SourceClaude || account.Tool == SourceAntigravity {
 		root = filepath.Join(root, "hooks")
 	}
 	return filepath.Join(root, "herdr-agent-state.sh")

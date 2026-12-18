@@ -17,9 +17,10 @@ agb herdr install
 This needs Herdr 0.9.3 or later, `bash`, `python3`, and an installed agb binary.
 [Install agb](getting-started/install.md) before installing the hooks; they call that binary by its
 absolute path. The installer covers the Claude and Codex accounts in your agb
-configuration. Each account's config directory must already exist. To install
-for just one account, use `agb herdr install --target cc2`. `--config PATH`
-selects a different agb configuration file.
+configuration, and Antigravity's `ag` once `agy` has run on the machine. Each
+account's config directory must already exist. To install for just one account,
+use `agb herdr install --target cc2`. `--config PATH` selects a different agb
+configuration file.
 
 The installer installs Herdr's official integration in each selected account,
 then adds agb handlers for `SessionStart` and `UserPromptSubmit`. It preserves
@@ -60,7 +61,7 @@ the source conversation's ID. If Herdr hadn't detected the agent when its
 startup hook ran and so dropped the session ID, the next prompt reports it
 again.
 
-For agents launched through agb, restore also keeps agb's safe/YOLO choice.
+For Claude and Codex launched through agb, restore also keeps agb's safe/YOLO choice.
 Agents started directly with `cc2`, `cc3`, or a Codex wrapper get the account
 and session repair too, but use their native default permission options on
 restore. Other ad hoc CLI arguments, model overrides and environment variables
@@ -72,6 +73,15 @@ give up silently after two seconds if the server or API is unavailable.
 Herdr rejects resume arguments containing apostrophes or control characters,
 so account paths containing those characters can't use this integration.
 OpenCode accounts continue to use their own Herdr integration.
+
+For `ag`, the installer runs only Herdr's official `antigravity-cli`
+integration, which hooks into `~/.gemini/config/hooks.json`. `agy` has a
+single account, so Herdr's own `agy --conversation ID` is already the right
+restore command and agb adds no hook. Herdr learns the ID on your first prompt,
+and the restored `agy` starts without YOLO even if you launched it with it.
+`agb herdr uninstall` leaves that
+integration in place; remove it with
+`herdr integration uninstall antigravity-cli`.
 
 ### Verify or recover
 

@@ -47,6 +47,59 @@ type AccountUsage struct {
 	ObservedAt       string        `json:"observedAt,omitempty"`
 	Detail           string        `json:"detail,omitempty"`
 	Recommended      bool          `json:"recommended,omitempty"`
+	// ResetCredits counts the limit resets the account can redeem now. Codex
+	// grants them; nil means the provider has no such thing or did not say.
+	ResetCredits *int64 `json:"resetCredits,omitempty"`
+	// Resets describes them when the provider does, which may be fewer than
+	// ResetCredits: Codex caps the list.
+	Resets []UsageReset `json:"resets,omitempty"`
+}
+
+// UsageReset is one redeemable limit reset, such as Codex's
+// "Full reset (Weekly + 5 hr)". ExpiresAt is RFC3339, empty if it never does.
+type UsageReset struct {
+	Title     string `json:"title,omitempty"`
+	ExpiresAt string `json:"expiresAt,omitempty"`
+}
+
+// resetsAvailable is "1 reset available", "3 resets available, one expires
+// in 12d", or "" when the account has none to redeem. The expiry is the
+// soonest one still ahead, since that reset is lost first.
+func (usage AccountUsage) resetsAvailable(now time.Time) string {
+	if usage.ResetCredits == nil || *usage.ResetCredits <= 0 {
+		return ""
+	}
+	text := fmt.Sprintf("%d resets available", *usage.ResetCredits)
+	if *usage.ResetCredits == 1 {
+		text = "1 reset available"
+	}
+	if soonest := usage.soonestResetExpiry(now); soonest != "" {
+		if *usage.ResetCredits == 1 {
+			text += ", expires in " + soonest
+		} else {
+			text += ", one expires in " + soonest
+		}
+	}
+	return text
+}
+
+// soonestResetExpiry is how long until the first reset that has not expired
+// yet expires, as untilTime puts it, or "" when none says.
+func (usage AccountUsage) soonestResetExpiry(now time.Time) string {
+	var soonest time.Time
+	for _, reset := range usage.Resets {
+		expires, err := time.Parse(time.RFC3339, reset.ExpiresAt)
+		if err != nil || !expires.After(now) {
+			continue
+		}
+		if soonest.IsZero() || expires.Before(soonest) {
+			soonest = expires
+		}
+	}
+	if soonest.IsZero() {
+		return ""
+	}
+	return untilTime(soonest.UTC().Format(time.RFC3339), now)
 }
 
 // UsageReport is the stable machine-readable boundary consumed by launchers
@@ -61,8 +114,9 @@ type UsageReport struct {
 type accountUsageProbe func(context.Context, Account) (AccountUsage, error)
 
 var usageProbes = map[Source]accountUsageProbe{
-	SourceClaude: probeClaudeUsage,
-	SourceCodex:  probeCodexUsage,
+	SourceClaude:      probeClaudeUsage,
+	SourceCodex:       probeCodexUsage,
+	SourceAntigravity: probeAntigravityUsage,
 }
 
 func UsagePath() string {
@@ -321,7 +375,27 @@ func WriteUsageJSON(out io.Writer, report UsageReport) error {
 	return encoder.Encode(report)
 }
 
+// printResets adds the account's resets to its line, each one named when the
+// provider names it: "· 1 reset available, expires in 12d: Full reset (Weekly + 5 hr)".
+func printResets(out io.Writer, usage AccountUsage, now time.Time) {
+	resets := usage.resetsAvailable(now)
+	if resets == "" {
+		return
+	}
+	var titles []string
+	for _, reset := range usage.Resets {
+		if reset.Title != "" {
+			titles = append(titles, reset.Title)
+		}
+	}
+	if len(titles) > 0 {
+		resets += ": " + strings.Join(titles, "; ")
+	}
+	fmt.Fprintf(out, " · %s", resets)
+}
+
 func PrintUsage(out io.Writer, report UsageReport) {
+	now := time.Now()
 	for _, usage := range report.Accounts {
 		label := strings.ToUpper(usage.Target)
 		marker := "  "
@@ -333,6 +407,7 @@ func PrintUsage(out io.Writer, report UsageReport) {
 			if len(usage.Windows) > 0 && usage.Windows[0].ResetsAt != "" {
 				fmt.Fprintf(out, " · resets %s", usage.Windows[0].ResetsAt)
 			}
+			printResets(out, usage, now)
 			fmt.Fprintln(out)
 			continue
 		}
@@ -344,6 +419,7 @@ func PrintUsage(out io.Writer, report UsageReport) {
 		if len(usage.Windows) > 0 && usage.Windows[0].ResetsAt != "" {
 			fmt.Fprintf(out, " · %s resets %s", usage.Windows[0].Name, usage.Windows[0].ResetsAt)
 		}
+		printResets(out, usage, now)
 		fmt.Fprintln(out)
 	}
 	if report.Recommended != "" {

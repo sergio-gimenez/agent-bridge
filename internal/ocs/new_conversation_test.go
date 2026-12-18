@@ -19,7 +19,9 @@ func limitsPicker() *picker {
 			{Name: "5h", UsedPercent: 48, ResetsAt: "2026-10-15T14:30:00Z"}, {Name: "7d", UsedPercent: 59, ResetsAt: "2026-10-18T12:00:00Z"}}},
 		{Target: "cc2", Source: SourceClaude, Status: UsageBlocked, Detail: "cached; refresh unavailable", Windows: []UsageWindow{
 			{Name: "5h", UsedPercent: 100, ResetsAt: "2026-10-15T12:00:30Z"}}},
-		{Target: "cx1", Source: SourceCodex, Status: UsageAvailable, Windows: []UsageWindow{{Name: "5h", UsedPercent: 0}}},
+		{Target: "cx1", Source: SourceCodex, Status: UsageAvailable, ResetCredits: &oneReset,
+			Resets:  []UsageReset{{Title: "Full reset (Weekly + 5 hr)", ExpiresAt: limitsNow.Add(12 * 24 * time.Hour).Format(time.RFC3339)}},
+			Windows: []UsageWindow{{Name: "5h", UsedPercent: 0}}},
 	}}
 	finalizeUsage(&p.usage, targets, p.now())
 	return p
@@ -49,13 +51,15 @@ func projectsPicker(t *testing.T) (*picker, string) {
 	return p, root
 }
 
+var oneReset int64 = 1
+
 func plain(frame string) string { return ansiPattern.ReplaceAllString(frame, "") }
 
 func TestNewConversationShowsEveryAccountsLimits(t *testing.T) {
 	p := limitsPicker()
 	p.openNew("/tmp/project")
 	frame := plain(p.frame(140, 30))
-	for _, want := range []string{"Account", "CC1", "48%", "59%", "7d resets in 3d", "blocked", "5h resets now", "cached", "★ suggested", "no limits reported", "^g use CX1"} {
+	for _, want := range []string{"Account", "CC1", "48%", "59%", "7d resets in 3d", "blocked", "5h resets now", "cached", "★ suggested", "1 reset available, expires in 12d", "no limits reported", "^g use CX1"} {
 		if !strings.Contains(frame, want) {
 			t.Errorf("dialog lacks %q:\n%s", want, frame)
 		}

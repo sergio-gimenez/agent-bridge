@@ -18,7 +18,7 @@ works everywhere. This is the honest table:
 | Native fork (`Ctrl+F`) | yes | yes | OpenCode 1 only | no, seeded instead |
 | Fork in from another tool | yes | yes | yes | yes |
 | Several accounts | `CLAUDE_CONFIG_DIR` | `CODEX_HOME` | wrapper stores | one account |
-| Limit bars and suggestions | yes | yes | `unknown` | `unknown` |
+| Limit bars and suggestions | yes | yes | `unknown` | yes, one model group |
 | Push and pull between machines | yes | yes | no | no |
 | Restore after a Herdr restart | yes | yes | no | no |
 | `agb sync` (skills, MCPs) | yes | yes | yes | not yet |
@@ -32,8 +32,7 @@ cross-tool move does anyway; see [forks and handoffs](../forking.md).
 
 Most of the "no" cells are missing interfaces on the agent's side rather than
 work nobody got round to. OpenCode is provider-agnostic, so it has no single
-subscription to measure. `agy` reports its quota only through `/usage` inside
-its own TUI. Push and pull copy the agent's own session so the other machine
+subscription to measure. Push and pull copy the agent's own session so the other machine
 resumes the same id, which is easy when a session is one file, as it is for
 Claude Code and Codex. OpenCode keeps sessions in a shared SQLite database, and
 `agy` spreads one conversation over a step log, a per-conversation database and

@@ -110,10 +110,25 @@ Claude Code limits come from the account's OAuth usage endpoint; Codex limits
 come through its local app-server protocol. Each configured account is checked
 with its own `CLAUDE_CONFIG_DIR` or `CODEX_HOME`. OpenCode is provider-agnostic,
 so it remains `unknown` until it has a provider-neutral usage interface.
-Antigravity is `unknown` too: `agy` shows its quota only through `/usage`
-inside its own TUI.
+Antigravity limits come from `agy usage --json`, run in an empty temporary
+directory because `agy` opens and watches its working directory. `agy` gives
+each model group its own windows; agb reports the group holding the model set
+in `agy`'s `settings.json`, or the first group when that model isn't listed.
 These are CLI-owned interfaces rather than a shared industry API; an older or
 changed client degrades to `unknown` or the last cached observation.
+
+Codex grants limit resets, and Antigravity banks them: credits that refill
+the account's limits when you redeem one. When an account has any, `agb limits`,
+the account chooser and the picker's limits line say how many and when the
+first one expires, for example `1 reset available, expires in 12d`;
+`agb limits` also names them (`Full reset (Weekly + 5 hr)`). An unused reset is
+lost when it expires. agb only reports them; redeem one from the tool itself.
+`agy` leaves banked resets out of its report when there are none, and their
+layout there isn't documented, so agb counts them from whatever it finds.
+
+Claude Code has limit resets too (`/limit-reset`), but Anthropic's usage
+endpoint returns them only to Claude Code itself. agb would have to pose as
+Claude Code to read them, so its Claude accounts never show a reset count.
 
 Checks run after the picker's first frame and never delay opening it. A
 two-minute snapshot lives in `~/.cache/agentbridge/limits.json` with mode `0600`.

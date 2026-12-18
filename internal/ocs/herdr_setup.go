@@ -18,7 +18,7 @@ const herdrHookMarker = " # agb-herdr-restore"
 
 func herdrSettingsPath(account Account) string {
 	name := "settings.json"
-	if account.Tool == SourceCodex {
+	if account.Tool == SourceCodex || account.Tool == SourceAntigravity {
 		name = "hooks.json"
 	}
 	return filepath.Join(herdrAccountHome(account), name)
@@ -104,6 +104,20 @@ func editHerdrHooks(raw []byte, command string) ([]byte, error) {
 	return append(data, '\n'), err
 }
 
+// herdrIntegration is the target name `herdr integration install` takes.
+func herdrIntegration(account Account) string {
+	if account.Tool == SourceAntigravity {
+		return "antigravity-cli"
+	}
+	return string(account.Tool)
+}
+
+// agb adds no hook of its own to agy: it has one account, so Herdr's own
+// integration already resumes the right conversation with `agy --conversation`.
+func herdrNeedsResumeHook(account Account) bool {
+	return account.Tool == SourceClaude || account.Tool == SourceCodex
+}
+
 func readHerdrSettings(path string) ([]byte, error) {
 	raw, err := os.ReadFile(path)
 	if os.IsNotExist(err) {
@@ -155,6 +169,9 @@ func configureHerdrAccounts(accounts []Account, binary string, install, dryRun b
 		if info, err := os.Stat(herdrAccountHome(account)); err != nil || !info.IsDir() {
 			return fmt.Errorf("account %s: config directory missing: %s", account.Name, herdrAccountHome(account))
 		}
+		if !herdrNeedsResumeHook(account) {
+			continue
+		}
 		raw, err := readHerdrSettings(herdrSettingsPath(account))
 		if err != nil {
 			return err
@@ -165,15 +182,22 @@ func configureHerdrAccounts(accounts []Account, binary string, install, dryRun b
 	}
 	for _, account := range accounts {
 		command := ""
-		if install {
+		if install && herdrNeedsResumeHook(account) {
 			command = herdrHookCommand(binary, account)
 		}
 		path := herdrSettingsPath(account)
 		fmt.Fprintf(out, "%s: %s\n", account.Name, path)
+		if !herdrNeedsResumeHook(account) && !install {
+			fmt.Fprintln(out, "  no agb hooks to remove; keep official integration")
+			continue
+		}
 		if dryRun {
-			if install {
+			switch {
+			case !herdrNeedsResumeHook(account):
+				fmt.Fprintf(out, "  install official %s integration\n", herdrIntegration(account))
+			case install:
 				fmt.Fprintf(out, "  install official %s integration and account-aware resume hooks\n", account.Tool)
-			} else {
+			default:
 				fmt.Fprintln(out, "  remove agb resume hooks; keep official integration")
 			}
 			continue
@@ -185,10 +209,11 @@ func configureHerdrAccounts(accounts []Account, binary string, install, dryRun b
 		fmt.Fprintf(out, "  backup: %s\n", backup)
 		if install {
 			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-			cmd := exec.CommandContext(ctx, herdrBinary(), "integration", "install", string(account.Tool))
-			if account.Tool == SourceClaude {
+			cmd := exec.CommandContext(ctx, herdrBinary(), "integration", "install", herdrIntegration(account))
+			switch account.Tool {
+			case SourceClaude:
 				cmd.Env = childEnvironment(claudeEnvironment(&account))
-			} else {
+			case SourceCodex:
 				cmd.Env = childEnvironment(codexEnvironment(&account))
 			}
 			output, runErr := cmd.CombinedOutput()
@@ -196,6 +221,9 @@ func configureHerdrAccounts(accounts []Account, binary string, install, dryRun b
 			if runErr != nil {
 				return fmt.Errorf("%s: Herdr integration install failed: %w: %s (backup: %s)", account.Name, runErr, strings.TrimSpace(string(output)), backup)
 			}
+		}
+		if !herdrNeedsResumeHook(account) {
+			continue
 		}
 		raw, err := readHerdrSettings(path)
 		if err != nil {
@@ -241,7 +269,7 @@ func RunHerdrCommand(argv []string, in io.Reader, out io.Writer) (int, error) {
 		}
 		return 0, nil
 	}
-	target := flags.String("target", "", "one configured Claude or Codex account; omitted for all")
+	target := flags.String("target", "", "one configured Claude, Codex or Antigravity account; omitted for all")
 	configPath := flags.String("config", ConfigPath(), "agb configuration file")
 	dryRun := flags.Bool("dry-run", false, "preview without writing or invoking Herdr")
 	if err := flags.Parse(argv[1:]); err != nil {
@@ -264,10 +292,11 @@ func RunHerdrCommand(argv []string, in io.Reader, out io.Writer) (int, error) {
 	if err != nil {
 		return 2, err
 	}
+	config.detectAntigravity()
 	var accounts []Account
 	seen := map[string]bool{}
 	for _, account := range config.Targets() {
-		if account.Tool != SourceClaude && account.Tool != SourceCodex || *target != "" && account.Name != *target {
+		if account.Tool != SourceClaude && account.Tool != SourceCodex && account.Tool != SourceAntigravity || *target != "" && account.Name != *target {
 			continue
 		}
 		if account.Home != "" {
@@ -283,7 +312,7 @@ func RunHerdrCommand(argv []string, in io.Reader, out io.Writer) (int, error) {
 		}
 	}
 	if len(accounts) == 0 {
-		return 2, fmt.Errorf("no configured Claude or Codex account matches %q", *target)
+		return 2, fmt.Errorf("no configured Claude, Codex or Antigravity account matches %q", *target)
 	}
 	binary, err := os.Executable()
 	if err != nil {

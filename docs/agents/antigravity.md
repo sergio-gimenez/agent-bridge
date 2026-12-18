@@ -133,7 +133,7 @@ hides Antigravity completely, even with `agy` installed.
 ## What agb reads
 
 `agb` never writes to the `agy` store. Of everything under
-`~/.gemini/antigravity-cli`, it opens two things:
+`~/.gemini/antigravity-cli`, it opens three things:
 
 ```text
 ~/.gemini/antigravity-cli/
@@ -142,7 +142,7 @@ hides Antigravity completely, even with `agy` installed.
 │                               tool calls, tool output
 ├── conversation_summaries.db   SQLite: title, workspace_uris, last modified
 ├── conversations/<id>.db       protobuf blobs (not read)
-└── settings.json               your model choice (not read)
+└── settings.json               your model choice: only "model" is read
 ```
 
 From `transcript.jsonl` it keeps `USER_INPUT` steps from you (the text inside
@@ -151,6 +151,9 @@ comes from the first `file://` URI in `workspace_uris`. Parsed transcripts go
 into `agb`'s cache like every other tool's, so only conversations that changed
 get read again.
 
+For limits, `agb` runs `agy usage --json` and reads the model from
+`settings.json` to know which model group's limits to show.
+
 ## What doesn't work yet
 
 **One account.** `agy` keeps credentials in the keyring and has no variable
@@ -158,13 +161,16 @@ like `CLAUDE_CONFIG_DIR` or `CODEX_HOME` to point it at a second home, so there'
 no clean way to run two Google accounts side by side. `agb` supports exactly one
 `AG` account.
 
-**Limits show `unknown`.** `agy` reports quota only through `/usage` inside
-its TUI. There's no command or file `agb` can read, so `AG`
-never gets bars and is never the suggested target.
+**Limits cover one model group.** `agy` gives each model group its own weekly
+and 5-hour limit: Gemini models in one, Claude and GPT in another. `agb` runs
+`agy usage --json` and shows the group holding the model in `agy`'s settings,
+which is the model a conversation opened from `agb` starts on. The other
+group's headroom isn't shown, so check `agy usage` before switching models.
 
-**No push, pull or Herdr restore.** A conversation is spread over several
-files plus a shared index, and moving one to another machine safely is its own
-project.
+**No push or pull.** A conversation is spread over several files plus a
+shared index, and moving one to another machine safely is its own project.
+Herdr restore does work: `agb herdr install` sets up Herdr's own `agy`
+integration. See [Switching agents in Herdr](../herdr.md#restore-conversations-after-a-restart).
 
 **`agb sync` refuses `ag` as a target.** `agy` reads MCP servers from its own
 file, `~/.gemini/config/mcp_config.json`, and skills from `skills/` folders
