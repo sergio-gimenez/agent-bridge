@@ -17,6 +17,7 @@
   <img alt="Go 1.23 or later" src="https://img.shields.io/badge/go-1.23%2B-00ADD8.svg">
   <img alt="Single static binary" src="https://img.shields.io/badge/binary-static-lightgrey.svg">
   <a href="https://agentbridge.sergiogimenez.com/"><img alt="Docs" src="https://img.shields.io/badge/docs-agentbridge.sergiogimenez.com-526cfe.svg"></a>
+  <a href="https://ko-fi.com/sergiogimenez"><img alt="Buy me a coffee on Ko-fi" src="https://img.shields.io/badge/Ko--fi-buy%20me%20a%20coffee-FF6433?logo=kofi&logoColor=white"></a>
 </p>
 
 <p align="center">

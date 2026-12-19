@@ -85,6 +85,11 @@ scheme = "slate"
 toggle.icon = "lucide/moon"
 toggle.name = "Switch to system preference"
 
+[[project.extra.social]]
+icon = "simple/kofi"
+name = "Buy me a coffee"
+link = "https://ko-fi.com/sergiogimenez"
+
 [project.markdown_extensions]
 admonition = {}
 attr_list = {}

@@ -148,3 +148,9 @@ because only transcripts that changed since the last launch get read again.
     fifth agent.
 
 </div>
+
+## Support AgentBridge
+
+AgentBridge is free and open source. If it is useful to you, you can buy me a coffee.
+
+[:simple-kofi: Buy me a coffee](https://ko-fi.com/sergiogimenez){ .md-button }
